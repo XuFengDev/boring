@@ -4909,6 +4909,12 @@ class RustExpr {
         if (loop == null) {
             return null;
         }
+        // The fused form below iterates `0..bound`, so only a fill whose range starts at the
+        // literal 0 fuses. Any other start keeps the plain range loop, which prints the start.
+        // (CountedFillNonZeroStart)
+        if (!isZeroIntLiteral(loop.start)) {
+            return null;
+        }
         final plan = FusionPlan.plan(alloc, loop);
         if (plan == null) {
             return null;
@@ -4949,6 +4955,14 @@ class RustExpr {
         }
         out.push(indent(depth) + "}");
         return out;
+    }
+
+    /** True when `e` is the integer literal 0 after wrapper stripping. (CountedFillNonZeroStart) **/
+    function isZeroIntLiteral(e:TypedExpr):Bool {
+        return switch (stripWrap(e).expr) {
+            case TConst(TInt(0)): true;
+            case _: false;
+        };
     }
 
     function sortedKeyType(fn:TypedExpr):Null<haxe.macro.Type.Type> {

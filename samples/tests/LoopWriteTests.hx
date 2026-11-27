@@ -4,6 +4,11 @@ import boring.LoopWriteOps;
 import std.Test;
 
 class LoopWriteTests {
+    @:test("a counted fill that starts past zero stores only its own range")
+    public static function fillFromStart():Void {
+        Test.equals(9003, LoopWriteOps.fillFromStart(2, 5));
+    }
+
     @:test("tail counter increment remains a counted loop")
     public static function tailIncrement():Void {
         Test.equals(15, LoopWriteOps.tailIncrement(6));
