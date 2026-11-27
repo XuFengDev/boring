@@ -242,6 +242,22 @@ class SortedMapTableBuilder<K, V> {
     }
 
     /**
+        True when every put key compares below the next one. The walk
+        starts at index 1, so an empty builder never evaluates an index
+        below zero on an unsigned Rust index type.
+    **/
+    function isStrictlyAscending():Bool {
+        var index = 1;
+        while (index < keys.length) {
+            if (compare(keys[index - 1], keys[index]) >= 0) {
+                return false;
+            }
+            index += 1;
+        }
+        return true;
+    }
+
+    /**
         Sort the puts into one immutable table. The sort permutes entry
         indices so values of parameter type are only read, never moved;
         equal keys keep their put order, and each equal-key run emits its
@@ -249,6 +265,19 @@ class SortedMapTableBuilder<K, V> {
     **/
     public function build():SortedMapTable<K, V> {
         final total = keys.length;
+        if (isStrictlyAscending()) {
+            // Puts already in strictly ascending key order: the stable sort keeps that order and
+            // no equal-key run has more than one entry, so the table is the puts as they are.
+            final ascendingKeys = new Array<K>();
+            final ascendingValues = new Array<V>();
+            var a = 0;
+            while (a < total) {
+                ascendingKeys.push(keys[a]);
+                ascendingValues.push(values[a]);
+                a += 1;
+            }
+            return new SortedMapTable<K, V>(ascendingKeys, ascendingValues, compare);
+        }
         final order = new Array<Int>();
         var i = 0;
         while (i < total) {
@@ -425,12 +454,39 @@ class SortedSetTableBuilder<K> {
     }
 
     /**
+        True when every put key compares below the next one. The walk
+        starts at index 1, so an empty builder never evaluates an index
+        below zero on an unsigned Rust index type.
+    **/
+    function isStrictlyAscending():Bool {
+        var index = 1;
+        while (index < keys.length) {
+            if (compare(keys[index - 1], keys[index]) >= 0) {
+                return false;
+            }
+            index += 1;
+        }
+        return true;
+    }
+
+    /**
         Sort the puts into one immutable set. The sort permutes entry
         indices so values of parameter type are only read; equal keys
         keep their put order and each run emits its final entry.
     **/
     public function build():SortedSetTable<K> {
         final total = keys.length;
+        if (isStrictlyAscending()) {
+            // Puts already in strictly ascending order: the sort keeps that order and no key
+            // repeats, so the set is the puts as they are.
+            final ascendingKeys = new Array<K>();
+            var a = 0;
+            while (a < total) {
+                ascendingKeys.push(keys[a]);
+                a += 1;
+            }
+            return new SortedSetTable<K>(ascendingKeys, compare);
+        }
         final order = new Array<Int>();
         var i = 0;
         while (i < total) {
