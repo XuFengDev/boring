@@ -14,6 +14,17 @@ enum SwiftArrayStorage {
     OtherArrayStorage;
 }
 
+/**
+    Storage that a Swift array append writes to (target-semantic-policy P-13,
+    Swift realization).
+**/
+enum SwiftAppendAccess {
+    /** Append to the backing Swift array: `.items.append(` follows the receiver. */
+    BackingAppend;
+    /** Call the receiver's own `append` method. */
+    ReceiverAppend;
+}
+
 /** Optionality of the prepared Swift operand after applicable flow facts. */
 enum SwiftArrayOptionality {
     RequiredOperand;
@@ -140,6 +151,25 @@ class SwiftArrayBoundary {
     /** Distinguish a container boundary from an ordinary assignment. */
     public static function isBoundary(sourceType:Null<Type>, destinationType:Null<Type>):Bool
         return isReadOnlyArray(destinationType) || (isMutableArray(destinationType) && isReadOnlyArray(sourceType));
+
+    /**
+        Select the storage an append writes to from the receiver's produced
+        storage. A `BoringArray` receiver appends to its backing `items`
+        directly: the wrapper method is unspecialized generic code that obtains
+        the `Array<Element>` metadata on every call in a `-Onone` build, while
+        the append at the call site has a concrete element type. The appended
+        value, the order of appends and the final contents are the same for both
+        forms, and Swift begins the modify access to `items` after the argument
+        is evaluated, so an argument that reads or writes the same array keeps
+        its result. Every other storage keeps the receiver method. Optionality
+        does not take part: the receiver text is unwrapped before the append.
+    **/
+    public static function appendAccess(storage:SwiftArrayStorage):SwiftAppendAccess {
+        return switch (storage) {
+            case MutableArrayWrapper: BackingAppend;
+            case ReadOnlyArrayView | ContextualEmptyLiteral | NullArrayValue | OtherArrayStorage: ReceiverAppend;
+        };
+    }
 
     /** Classify source syntax; it does not replace a prepared storage fact. */
     public static function sourceStorage(t:Null<Type>, emptyLiteral:Bool = false, nullLiteral:Bool = false):SwiftArrayStorage {

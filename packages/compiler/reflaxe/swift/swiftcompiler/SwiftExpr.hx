@@ -39,6 +39,7 @@ import swiftcompiler.SwiftArrayBoundary.SwiftArrayOptionality;
 import swiftcompiler.SwiftArrayBoundary.SwiftArrayPresenceFact;
 import swiftcompiler.SwiftArrayBoundary.SwiftArrayPreparedOperand;
 import swiftcompiler.SwiftArrayBoundary.SwiftArrayStorage;
+import swiftcompiler.SwiftArrayBoundary.SwiftAppendAccess;
 import Destination.Destination;
 import Destination.DestinationRole;
 import swiftcompiler.SwiftParameterPlan.SwiftParameterDecision;
@@ -1749,7 +1750,8 @@ class SwiftExpr {
                                     // swiftc compile gate loudly.
                                     out.push(indent(depth + 1) + "let " + localName(gb.bucketVar) + " = " + expr(gb.getCall) + " ?? "
                                         + types.of(gb.bucketVar.t) + "()");
-                                    out.push(indent(depth + 1) + localName(gb.bucketVar) + ".append(" + expr(gb.valArg) + ")");
+                                    out.push(indent(depth + 1) + appendCallText(localName(gb.bucketVar), localArrayStorage(gb.bucketVar)) + expr(gb.valArg)
+                                        + ")");
                                     out.push(indent(depth + 1) + expr(gb.builderSubj) + ".put(" + expr(gb.keyArg) + ", " + localName(gb.bucketVar) + ")");
                                 } else {
                                     for (l in blockLines(loop.body.slice(1), depth + 1))
@@ -1802,7 +1804,7 @@ class SwiftExpr {
                 + " ?? "
                 + types.of(gb.bucketVar.t)
                 + "()");
-            out.push(indent(depth + 1) + localName(gb.bucketVar) + ".append(" + expr(gb.valArg) + ")");
+            out.push(indent(depth + 1) + appendCallText(localName(gb.bucketVar), localArrayStorage(gb.bucketVar)) + expr(gb.valArg) + ")");
             out.push(indent(depth + 1) + expr(gb.builderSubj) + ".put(" + expr(gb.keyArg) + ", " + localName(gb.bucketVar) + ")");
             out.push(indent(depth) + "}");
             return out;
@@ -2039,8 +2041,7 @@ class SwiftExpr {
                     + tryKw
                     + valText
                     + " } else { "
-                    + arrText
-                    + ".append("
+                    + appendCallText(arrText, arrayOperandStorage(arr))
                     + tryKw
                     + valText
                     + ") }"];
@@ -2091,9 +2092,11 @@ class SwiftExpr {
                     for (l in blockLines(batch, depth + 1))
                         out.push(l);
                 case StoreValue(value):
-                    out.push(indent(depth + 1) + arrName + ".append(" + (containsThrowingCall(value) ? "try " : "") + expr(value) + ")");
+                    out.push(indent(depth + 1) + appendCallText(arrName, localArrayStorage(alloc.arr)) + (containsThrowingCall(value) ? "try " : "")
+                        + expr(value) + ")");
                 case PushValue(arg):
-                    out.push(indent(depth + 1) + arrName + ".append(" + (containsThrowingCall(arg) ? "try " : "") + expr(arg) + ")");
+                    out.push(indent(depth + 1) + appendCallText(arrName, localArrayStorage(alloc.arr)) + (containsThrowingCall(arg) ? "try " : "")
+                        + expr(arg) + ")");
             }
         }
         out.push(indent(depth) + "}");
@@ -3090,16 +3093,39 @@ class SwiftExpr {
     /** Prepare one operand's rendered text and actual representation facts together. */
     function prepareArrayOperand(e:TypedExpr, actualOptional:Null<Bool> = null):SwiftArrayPreparedOperand {
         final isOptional = actualOptional == null ? arrayBoundaryOperandOptional(e) : actualOptional;
+        return {
+            text: arrayOperandText(e),
+            sourceType: e.t,
+            storage: arrayOperandStorage(e),
+            optionality: isOptional ? SwiftArrayOptionality.OptionalOperand : SwiftArrayOptionality.RequiredOperand,
+            presenceFact: arrayOperandPresenceFact(e)
+        };
+    }
+
+    /**
+        The storage `e` produces: a local's recorded binding storage, otherwise
+        the classification of its source type and syntax. This is the storage
+        fact of `prepareArrayOperand`, available without rendering `e`.
+    **/
+    function arrayOperandStorage(e:TypedExpr):SwiftArrayStorage {
         final recorded = switch (stripWrap(e).expr) {
             case TLocal(v): localArrayBindingStorages.get(v.id);
             case _: null;
         };
-        return {
-            text: arrayOperandText(e),
-            sourceType: e.t,
-            storage: recorded == null ? SwiftArrayBoundary.sourceStorage(e.t, isEmptyArrayDecl(e), isNullLiteral(e)) : recorded,
-            optionality: isOptional ? SwiftArrayOptionality.OptionalOperand : SwiftArrayOptionality.RequiredOperand,
-            presenceFact: arrayOperandPresenceFact(e)
+        return recorded == null ? SwiftArrayBoundary.sourceStorage(e.t, isEmptyArrayDecl(e), isNullLiteral(e)) : recorded;
+    }
+
+    /** The recorded binding storage of local `v`, or `OtherArrayStorage` when none is recorded. */
+    function localArrayStorage(v:TVar):SwiftArrayStorage {
+        final recorded = localArrayBindingStorages.get(v.id);
+        return recorded == null ? SwiftArrayStorage.OtherArrayStorage : recorded;
+    }
+
+    /** `receiver` followed by the append selected for `storage` (`SwiftArrayBoundary.appendAccess`). */
+    function appendCallText(receiver:String, storage:SwiftArrayStorage):String {
+        return switch (SwiftArrayBoundary.appendAccess(storage)) {
+            case BackingAppend: receiver + ".items.append(";
+            case ReceiverAppend: receiver + ".append(";
         };
     }
 
@@ -4810,7 +4836,7 @@ class SwiftExpr {
                         case _: null;
                     };
                     final unwrap = elemType != null && !isNullLeafType(elemType);
-                    return receiverText(subj) + ".append(" + (unwrap ? optionalExpr(args[0]) : expr(args[0])) + ")";
+                    return appendCallText(receiverText(subj), arrayOperandStorage(subj)) + (unwrap ? optionalExpr(args[0]) : expr(args[0])) + ")";
                 }
                 if (name == "pop" && isUnitArrayTyped(subj)) {
                     return receiverText(subj) + ".pop()";

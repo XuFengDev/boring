@@ -373,7 +373,14 @@ and reads through the LazyLock referent.
 1. Array and the map families are collections of elements.
 2. Rust: Array -> Vec<T> (borrowed &[T] / &mut Vec<T> at parameter sites);
    HashMap -> HashMap<K,V>; SortedMap/SortedSet -> the resident sorted tables.
-   TS, Kotlin, Swift, Dart: TODO interface.
+   Swift: Array -> `BoringArray<T>`, a reference class over a backing
+   `items: [T]`; ReadOnlyArray -> `ReadOnlyArray<T>`, a read-only view over a
+   `BoringArray`; SortedMap/SortedSet -> `SortedMapTable`/`SortedSetTable`.
+   An append to a receiver whose produced storage is `MutableArrayWrapper`
+   writes to the backing `items` (`SwiftArrayBoundary.appendAccess`); every
+   other receiver storage calls the receiver's `append` method. The appended
+   value, the order of appends and the final contents are the same in both
+   forms. TS, Kotlin, Dart: TODO interface.
 3. `ReprType.Collection(element)`.
 4. A collection whose element repr is unresolved is rejected.
 5. Positive: `FX-collection`. Negative: none.
