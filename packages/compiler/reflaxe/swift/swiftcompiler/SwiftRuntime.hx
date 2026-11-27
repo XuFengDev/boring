@@ -761,8 +761,11 @@ public final class ReadOnlyArray<Element>: RandomAccessCollection {
     public func index(_ i: Int, offsetBy distance: Int) -> Int { return backing.items.index(i, offsetBy: distance) }
     public func distance(from start: Int, to end: Int) -> Int { return backing.items.distance(from: start, to: end) }
     public subscript(index: Int) -> Element { return backing[index] }
+    // Reads the backing count; the Collection default walks distance(from:to:). (ReadOnlyArray)
+    public var count: Int { return backing.items.count }
 
-    public func toMutableArray() -> BoringArray<Element> { return BoringArray(Array(self)) }
+    // Copies the backing array as a value (copy on write) instead of walking this view. (ReadOnlyArray)
+    public func toMutableArray() -> BoringArray<Element> { return BoringArray(backing.items) }
 }
 
 extension ReadOnlyArray: Equatable where Element: Equatable {
